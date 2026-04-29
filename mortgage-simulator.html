@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>住宅ローン返済シミュレーション</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif;
+      background: #f0f4f8;
+      color: #1a202c;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, #1e3a5f 0%, #2d6a9f 100%);
+      color: white;
+      padding: 24px 32px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+    header h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: 0.02em; }
+    header p  { font-size: 0.85rem; opacity: 0.8; margin-top: 4px; }
+
+    .container { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+
+    /* ── Input panel ── */
+    .panel {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .panel h2 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #2d6a9f;
+      border-left: 4px solid #2d6a9f;
+      padding-left: 10px;
+      margin-bottom: 18px;
+    }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    @media (max-width: 640px) {
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #4a5568;
+      margin-bottom: 6px;
+    }
+    .field input, .field select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid #cbd5e0;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      transition: border-color 0.2s;
+      background: #fafafa;
+    }
+    .field input:focus, .field select:focus {
+      outline: none;
+      border-color: #2d6a9f;
+      background: white;
+    }
+    .field .unit {
+      font-size: 0.78rem;
+      color: #718096;
+      margin-top: 4px;
+    }
+
+    /* ── Rate scenarios ── */
+    .scenario-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 640px) { .scenario-grid { grid-template-columns: 1fr; } }
+
+    .scenario-card {
+      border: 2px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+    }
+    .scenario-card:hover { border-color: #90cdf4; background: #ebf8ff; }
+    .scenario-card.active { border-color: #2d6a9f; background: #ebf8ff; }
+    .scenario-card input[type=checkbox] {
+      position: absolute; top: 12px; right: 12px;
+      width: 18px; height: 18px; cursor: pointer;
+    }
+    .scenario-card .sc-title {
+      font-size: 0.88rem; font-weight: 700; color: #1a202c; margin-bottom: 4px;
+    }
+    .scenario-card .sc-desc {
+      font-size: 0.75rem; color: #718096;
+    }
+    .scenario-color {
+      display: inline-block;
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    /* Custom schedule */
+    #customSection {
+      display: none;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed #cbd5e0;
+    }
+    #customSection.visible { display: block; }
+    .custom-row {
+      display: flex; gap: 8px; align-items: center; margin-bottom: 8px;
+    }
+    .custom-row input {
+      padding: 8px 10px;
+      border: 1.5px solid #cbd5e0;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      flex: 1;
+    }
+    .custom-row input:focus { outline: none; border-color: #2d6a9f; }
+    .custom-row label { font-size: 0.78rem; color: #4a5568; white-space: nowrap; }
+    .btn-small {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn-add    { background: #ebf8ff; color: #2b6cb0; }
+    .btn-remove { background: #fff5f5; color: #c53030; }
+    .btn-add:hover    { background: #bee3f8; }
+    .btn-remove:hover { background: #fed7d7; }
+
+    /* ── Calc button ── */
+    .btn-calc {
+      display: block;
+      width: 100%;
+      padding: 14px;
+      background: linear-gradient(135deg, #1e3a5f, #2d6a9f);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.05em;
+      transition: opacity 0.2s, transform 0.1s;
+      margin-top: 4px;
+    }
+    .btn-calc:hover  { opacity: 0.9; }
+    .btn-calc:active { transform: scale(0.99); }
+
+    /* ── Summary cards ── */
+    #results { display: none; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 640px) { .summary-grid { grid-template-columns: 1fr; } }
+
+    .summary-card {
+      background: white;
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .summary-card .sc-label {
+      font-size: 0.75rem; color: #718096; font-weight: 600; margin-bottom: 6px;
+    }
+    .summary-card .sc-value {
+      font-size: 1.3rem; font-weight: 800; color: #1a202c;
+    }
+    .summary-card .sc-sub {
+      font-size: 0.75rem; color: #a0aec0; margin-top: 4px;
+    }
+    .summary-card.highlight .sc-value { color: #c53030; }
+
+    /* ── Chart ── */
+    .chart-tabs {
+      display: flex; gap: 8px; margin-bottom: 16px;
+    }
+    .chart-tab {
+      padding: 7px 16px;
+      border-radius: 20px;
+      border: 1.5px solid #cbd5e0;
+      background: white;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #4a5568;
+      transition: all 0.2s;
+    }
+    .chart-tab.active {
+      background: #2d6a9f; color: white; border-color: #2d6a9f;
+    }
+    .chart-wrapper { position: relative; height: 340px; }
+
+    /* ── Table ── */
+    .table-toggle {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+    }
+    .table-toggle button {
+      padding: 7px 16px;
+      border: 1.5px solid #cbd5e0;
+      border-radius: 20px;
+      background: white;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #4a5568;
+      transition: all 0.2s;
+    }
+    .table-toggle button.active { background: #2d6a9f; color: white; border-color: #2d6a9f; }
+    .table-toggle span { font-size: 0.8rem; color: #718096; }
+
+    .table-container { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    thead th {
+      background: #2d6a9f;
+      color: white;
+      padding: 10px 12px;
+      text-align: right;
+      font-weight: 700;
+      position: sticky; top: 0; z-index: 1;
+      white-space: nowrap;
+    }
+    thead th:first-child { text-align: left; }
+    tbody tr:nth-child(even) { background: #f7fafc; }
+    tbody tr:hover { background: #ebf8ff; }
+    tbody td {
+      padding: 8px 12px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: right;
+      white-space: nowrap;
+    }
+    tbody td:first-child { text-align: left; }
+    .rate-changed { background: #fffbeb !important; }
+    .rate-changed td:first-child::after {
+      content: ' ▲金利変動';
+      font-size: 0.7rem;
+      color: #d97706;
+      font-weight: 700;
+    }
+    .year-row td { font-weight: 700; background: #f0f4f8 !important; }
+
+    /* misc */
+    .note {
+      font-size: 0.75rem; color: #718096;
+      margin-top: 12px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>住宅ローン返済シミュレーション</h1>
+  <p>固定金利・変動金利（上昇シナリオ）の比較シミュレーターです</p>
+</header>
+
+<div class="container">
+
+  <!-- ローン基本情報 -->
+  <div class="panel">
+    <h2>ローン基本情報</h2>
+    <div class="grid-3">
+      <div class="field">
+        <label>借入金額</label>
+        <input type="number" id="loanAmount" value="35000000" min="1000000" step="500000">
+        <div class="unit">円（例: 3,500万円 → 35000000）</div>
+      </div>
+      <div class="field">
+        <label>当初金利（年率）</label>
+        <input type="number" id="initialRate" value="0.5" min="0.1" max="10" step="0.1">
+        <div class="unit">% （変動型の場合は当初適用金利）</div>
+      </div>
+      <div class="field">
+        <label>返済期間</label>
+        <input type="number" id="loanTerm" value="35" min="5" max="50" step="1">
+        <div class="unit">年</div>
+      </div>
+    </div>
+    <p class="note">※ 元利均等返済方式で計算します。金利変動時は残高と残期間で毎月返済額を再計算します（5年ルール・125%ルールは適用しない簡易版）。</p>
+  </div>
+
+  <!-- 金利シナリオ -->
+  <div class="panel">
+    <h2>金利上昇シナリオ（複数選択可）</h2>
+    <div class="scenario-grid">
+      <div class="scenario-card active" data-id="fixed" onclick="toggleScenario(this)">
+        <input type="checkbox" checked onclick="event.stopPropagation(); toggleScenario(this.closest('.scenario-card'))">
+        <div class="sc-title"><span class="scenario-color" style="background:#3b82f6"></span>固定金利（変動なし）</div>
+        <div class="sc-desc">当初金利のまま完済まで固定</div>
+      </div>
+      <div class="scenario-card active" data-id="gradual_low" onclick="toggleScenario(this)">
+        <input type="checkbox" checked onclick="event.stopPropagation(); toggleScenario(this.closest('.scenario-card'))">
+        <div class="sc-title"><span class="scenario-color" style="background:#10b981"></span>緩やかな上昇</div>
+        <div class="sc-desc">5年後+0.5%、10年後+1.0%、15年後+1.5%</div>
+      </div>
+      <div class="scenario-card active" data-id="gradual_mid" onclick="toggleScenario(this)">
+        <input type="checkbox" checked onclick="event.stopPropagation(); toggleScenario(this.closest('.scenario-card'))">
+        <div class="sc-title"><span class="scenario-color" style="background:#f59e0b"></span>中程度の上昇</div>
+        <div class="sc-desc">5年後+1.0%、10年後+2.0%、15年後+3.0%</div>
+      </div>
+      <div class="scenario-card active" data-id="steep" onclick="toggleScenario(this)">
+        <input type="checkbox" checked onclick="event.stopPropagation(); toggleScenario(this.closest('.scenario-card'))">
+        <div class="sc-title"><span class="scenario-color" style="background:#ef4444"></span>急激な上昇</div>
+        <div class="sc-desc">3年後+1.5%、6年後+3.0%、10年後+4.0%</div>
+      </div>
+      <div class="scenario-card" data-id="custom" onclick="toggleScenario(this)">
+        <input type="checkbox" onclick="event.stopPropagation(); toggleScenario(this.closest('.scenario-card'))">
+        <div class="sc-title"><span class="scenario-color" style="background:#8b5cf6"></span>カスタム設定</div>
+        <div class="sc-desc">金利変動のタイミングと幅を自由に設定</div>
+      </div>
+    </div>
+
+    <div id="customSection">
+      <div style="font-size:0.82rem; font-weight:700; color:#4a5568; margin-bottom:10px;">カスタム金利変動スケジュール（当初金利からの累積変化）</div>
+      <div id="customRows"></div>
+      <button class="btn-small btn-add" onclick="addCustomRow()">＋ 変動タイミングを追加</button>
+    </div>
+  </div>
+
+  <!-- 計算ボタン -->
+  <button class="btn-calc" onclick="calculate()">シミュレーション実行</button>
+
+  <!-- 結果 -->
+  <div id="results">
+
+    <!-- サマリー -->
+    <div id="summaryCards" style="margin-top:24px;"></div>
+
+    <!-- チャート -->
+    <div class="panel">
+      <h2>グラフ</h2>
+      <div class="chart-tabs">
+        <button class="chart-tab active" onclick="switchChart('balance', this)">残高推移</button>
+        <button class="chart-tab" onclick="switchChart('payment', this)">月返済額推移</button>
+        <button class="chart-tab" onclick="switchChart('interest', this)">累計利息推移</button>
+      </div>
+      <div class="chart-wrapper">
+        <canvas id="mainChart"></canvas>
+      </div>
+    </div>
+
+    <!-- 返済表 -->
+    <div class="panel">
+      <h2>返済シミュレーション表</h2>
+      <div class="table-toggle">
+        <button id="btnMonthly" class="active" onclick="switchTable('monthly', this)">月次</button>
+        <button id="btnYearly" onclick="switchTable('yearly', this)">年次サマリー</button>
+        <span id="tableScenarioLabel"></span>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="font-size:0.8rem;font-weight:600;color:#4a5568;">表示シナリオ：</label>
+        <select id="tableScenarioSelect" style="padding:6px 10px;border:1.5px solid #cbd5e0;border-radius:6px;font-size:0.82rem;" onchange="renderTable()"></select>
+      </div>
+      <div class="table-container" id="tableContainer"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── Colors ──
+const COLORS = {
+  fixed:       '#3b82f6',
+  gradual_low: '#10b981',
+  gradual_mid: '#f59e0b',
+  steep:       '#ef4444',
+  custom:      '#8b5cf6',
+};
+const SCENARIO_LABELS = {
+  fixed:       '固定金利',
+  gradual_low: '緩やかな上昇',
+  gradual_mid: '中程度の上昇',
+  steep:       '急激な上昇',
+  custom:      'カスタム',
+};
+
+// ── Scenario toggle ──
+function toggleScenario(card) {
+  card.classList.toggle('active');
+  const cb = card.querySelector('input[type=checkbox]');
+  cb.checked = card.classList.contains('active');
+  const id = card.dataset.id;
+  const customSection = document.getElementById('customSection');
+  if (id === 'custom') {
+    if (card.classList.contains('active')) {
+      customSection.classList.add('visible');
+      if (document.getElementById('customRows').children.length === 0) {
+        addCustomRow();
+        addCustomRow();
+      }
+    } else {
+      customSection.classList.remove('visible');
+    }
+  }
+}
+
+// ── Custom rows ──
+function addCustomRow() {
+  const container = document.getElementById('customRows');
+  const row = document.createElement('div');
+  row.className = 'custom-row';
+  row.innerHTML = `
+    <label>借入後</label>
+    <input type="number" placeholder="5" min="1" max="50" step="1" class="custom-year" value="">
+    <label>年目に</label>
+    <input type="number" placeholder="+1.0" step="0.1" class="custom-delta" value="">
+    <label>%上昇（当初比）</label>
+    <button class="btn-small btn-remove" onclick="this.parentElement.remove()">削除</button>
+  `;
+  container.appendChild(row);
+}
+
+function getCustomSchedule() {
+  const rows = document.querySelectorAll('#customRows .custom-row');
+  const schedule = [];
+  rows.forEach(row => {
+    const year  = parseFloat(row.querySelector('.custom-year').value);
+    const delta = parseFloat(row.querySelector('.custom-delta').value);
+    if (!isNaN(year) && !isNaN(delta) && year > 0) {
+      schedule.push({ month: Math.round(year * 12), delta });
+    }
+  });
+  schedule.sort((a, b) => a.month - b.month);
+  return schedule;
+}
+
+// ── Build rate schedule (delta from initial at each month) ──
+function buildRateSchedule(id, totalMonths) {
+  const presets = {
+    fixed:       [],
+    gradual_low: [{ month: 60, delta: 0.5 }, { month: 120, delta: 1.0 }, { month: 180, delta: 1.5 }],
+    gradual_mid: [{ month: 60, delta: 1.0 }, { month: 120, delta: 2.0 }, { month: 180, delta: 3.0 }],
+    steep:       [{ month: 36, delta: 1.5 }, { month: 72, delta: 3.0 }, { month: 120, delta: 4.0 }],
+  };
+  const changes = id === 'custom' ? getCustomSchedule() : (presets[id] || []);
+  // Build array of annual rates for each month
+  const rates = new Array(totalMonths).fill(0);
+  let prev = 0;
+  let ci = 0;
+  for (let m = 0; m < totalMonths; m++) {
+    // apply all changes up to this month
+    while (ci < changes.length && changes[ci].month <= m + 1) {
+      prev = changes[ci].delta;
+      ci++;
+    }
+    rates[m] = prev; // cumulative delta from initial
+  }
+  return rates;
+}
+
+// ── Amortization ──
+function amortize(principal, initialRateAnnual, termMonths, rateDeltas) {
+  const schedule = [];
+  let balance = principal;
+  let prevRate = -1;
+  let monthlyPayment = 0;
+  let remainingMonths = termMonths;
+
+  for (let m = 0; m < termMonths; m++) {
+    const annualRate = initialRateAnnual + rateDeltas[m];
+    const monthlyRate = annualRate / 100 / 12;
+
+    const rateChanged = (annualRate !== prevRate);
+    if (rateChanged) {
+      // Recalculate monthly payment
+      if (monthlyRate === 0) {
+        monthlyPayment = balance / (termMonths - m);
+      } else {
+        monthlyPayment = balance * monthlyRate * Math.pow(1 + monthlyRate, termMonths - m)
+                         / (Math.pow(1 + monthlyRate, termMonths - m) - 1);
+      }
+      prevRate = annualRate;
+    }
+
+    const interestPart = balance * monthlyRate;
+    const principalPart = Math.min(monthlyPayment - interestPart, balance);
+    const actualPayment = interestPart + principalPart;
+    balance = Math.max(balance - principalPart, 0);
+
+    schedule.push({
+      month: m + 1,
+      annualRate,
+      rateChanged: rateChanged && m > 0,
+      payment: Math.round(actualPayment),
+      principal: Math.round(principalPart),
+      interest: Math.round(interestPart),
+      balance: Math.round(balance),
+    });
+  }
+  return schedule;
+}
+
+// ── State ──
+let chartInstance = null;
+let chartMode = 'balance';
+let tableMode = 'monthly';
+let allSchedules = {}; // id -> schedule array
+let activeScenarios = [];
+
+// ── Main calculate ──
+function calculate() {
+  const principal   = parseFloat(document.getElementById('loanAmount').value);
+  const initialRate = parseFloat(document.getElementById('initialRate').value);
+  const termYears   = parseInt(document.getElementById('loanTerm').value);
+  const termMonths  = termYears * 12;
+
+  if (isNaN(principal) || isNaN(initialRate) || isNaN(termYears)) {
+    alert('入力値を確認してください。');
+    return;
+  }
+
+  activeScenarios = Array.from(document.querySelectorAll('.scenario-card.active'))
+                         .map(c => c.dataset.id);
+
+  if (activeScenarios.length === 0) {
+    alert('シナリオを1つ以上選択してください。');
+    return;
+  }
+
+  allSchedules = {};
+  activeScenarios.forEach(id => {
+    const deltas = buildRateSchedule(id, termMonths);
+    allSchedules[id] = amortize(principal, initialRate, termMonths, deltas);
+  });
+
+  renderSummary(principal, termYears);
+  renderChart();
+  renderTableSelect();
+  renderTable();
+
+  document.getElementById('results').style.display = 'block';
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ── Summary ──
+function renderSummary(principal, termYears) {
+  const container = document.getElementById('summaryCards');
+  let html = '';
+  activeScenarios.forEach(id => {
+    const sched = allSchedules[id];
+    const totalPaid    = sched.reduce((s, r) => s + r.payment, 0);
+    const totalInterest = totalPaid - principal;
+    const firstPayment = sched[0].payment;
+    const color = COLORS[id];
+    html += `
+      <div style="margin-bottom:16px;">
+        <div style="font-size:0.85rem;font-weight:700;color:${color};margin-bottom:10px;padding-left:8px;border-left:4px solid ${color}">
+          ${SCENARIO_LABELS[id]}
+        </div>
+        <div class="summary-grid">
+          <div class="summary-card">
+            <div class="sc-label">初回月返済額</div>
+            <div class="sc-value">${fmt(firstPayment)}円</div>
+            <div class="sc-sub">当初金利適用時</div>
+          </div>
+          <div class="summary-card highlight">
+            <div class="sc-label">総支払額</div>
+            <div class="sc-value">${fmtM(totalPaid)}</div>
+            <div class="sc-sub">元本 ${fmtM(principal)}</div>
+          </div>
+          <div class="summary-card highlight">
+            <div class="sc-label">総利息額</div>
+            <div class="sc-value">${fmtM(totalInterest)}</div>
+            <div class="sc-sub">借入額の ${(totalInterest/principal*100).toFixed(1)}%</div>
+          </div>
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
+}
+
+function fmt(n)  { return Math.round(n).toLocaleString('ja-JP'); }
+function fmtM(n) {
+  if (n >= 1e8) return (n/1e8).toFixed(2) + '億円';
+  return (n/1e4).toFixed(0) + '万円';
+}
+
+// ── Chart ──
+function renderChart() {
+  const termMonths = allSchedules[activeScenarios[0]].length;
+  // x-axis labels: every 12 months → show year
+  const labels = [];
+  for (let m = 1; m <= termMonths; m++) {
+    if (m % 12 === 0) labels.push(m / 12 + '年');
+    else labels.push('');
+  }
+
+  const datasets = activeScenarios.map(id => {
+    const sched = allSchedules[id];
+    let data;
+    if (chartMode === 'balance') {
+      data = sched.map(r => Math.round(r.balance / 10000));
+    } else if (chartMode === 'payment') {
+      data = sched.map(r => Math.round(r.payment / 10000 * 10) / 10);
+    } else {
+      let cum = 0;
+      data = sched.map(r => { cum += r.interest; return Math.round(cum / 10000); });
+    }
+    return {
+      label: SCENARIO_LABELS[id],
+      data,
+      borderColor: COLORS[id],
+      backgroundColor: COLORS[id] + '18',
+      borderWidth: 2,
+      pointRadius: 0,
+      fill: chartMode === 'balance',
+      tension: 0.3,
+    };
+  });
+
+  const yLabel = chartMode === 'balance' ? '残高（万円）'
+               : chartMode === 'payment' ? '月返済額（万円）'
+               : '累計利息（万円）';
+
+  if (chartInstance) chartInstance.destroy();
+  const ctx = document.getElementById('mainChart').getContext('2d');
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top', labels: { font: { size: 12 }, usePointStyle: true } },
+        tooltip: {
+          callbacks: {
+            title: (items) => items[0].label || `${items[0].dataIndex + 1}ヶ月目`,
+            label: (item) => ` ${item.dataset.label}: ${item.parsed.y.toLocaleString()}万円`,
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: '#f0f0f0' },
+          ticks: { maxRotation: 0, font: { size: 11 } }
+        },
+        y: {
+          grid: { color: '#f0f0f0' },
+          ticks: {
+            font: { size: 11 },
+            callback: v => v.toLocaleString() + '万'
+          },
+          title: { display: true, text: yLabel, font: { size: 11 } }
+        }
+      }
+    }
+  });
+}
+
+function switchChart(mode, btn) {
+  chartMode = mode;
+  document.querySelectorAll('.chart-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderChart();
+}
+
+// ── Table ──
+function renderTableSelect() {
+  const sel = document.getElementById('tableScenarioSelect');
+  sel.innerHTML = activeScenarios.map(id =>
+    `<option value="${id}">${SCENARIO_LABELS[id]}</option>`
+  ).join('');
+}
+
+function switchTable(mode, btn) {
+  tableMode = mode;
+  document.querySelectorAll('.table-toggle button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTable();
+}
+
+function renderTable() {
+  const id    = document.getElementById('tableScenarioSelect').value;
+  const sched = allSchedules[id];
+  if (!sched) return;
+
+  if (tableMode === 'monthly') renderMonthlyTable(sched);
+  else renderYearlyTable(sched);
+}
+
+function renderMonthlyTable(sched) {
+  let html = `
+    <table>
+      <thead>
+        <tr>
+          <th>期間</th>
+          <th>適用金利</th>
+          <th>月返済額</th>
+          <th>うち元本</th>
+          <th>うち利息</th>
+          <th>残高</th>
+        </tr>
+      </thead>
+      <tbody>
+  `;
+  sched.forEach(r => {
+    const cls = r.rateChanged ? 'rate-changed' : '';
+    html += `<tr class="${cls}">
+      <td>${r.month}ヶ月目（${Math.ceil(r.month/12)}年目）</td>
+      <td>${r.annualRate.toFixed(2)}%</td>
+      <td>${fmt(r.payment)}円</td>
+      <td>${fmt(r.principal)}円</td>
+      <td>${fmt(r.interest)}円</td>
+      <td>${fmt(r.balance)}円</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('tableContainer').innerHTML = html;
+}
+
+function renderYearlyTable(sched) {
+  const termYears = Math.ceil(sched.length / 12);
+  let html = `
+    <table>
+      <thead>
+        <tr>
+          <th>年次</th>
+          <th>適用金利</th>
+          <th>年間返済額</th>
+          <th>年間元本</th>
+          <th>年間利息</th>
+          <th>年末残高</th>
+        </tr>
+      </thead>
+      <tbody>
+  `;
+  for (let y = 1; y <= termYears; y++) {
+    const monthsInYear = sched.filter(r => Math.ceil(r.month / 12) === y);
+    if (monthsInYear.length === 0) continue;
+    const totalPayment   = monthsInYear.reduce((s, r) => s + r.payment, 0);
+    const totalPrincipal = monthsInYear.reduce((s, r) => s + r.principal, 0);
+    const totalInterest  = monthsInYear.reduce((s, r) => s + r.interest, 0);
+    const endBalance     = monthsInYear[monthsInYear.length - 1].balance;
+    const startRate      = monthsInYear[0].annualRate;
+    const endRate        = monthsInYear[monthsInYear.length - 1].annualRate;
+    const rateDisplay    = startRate === endRate ? `${startRate.toFixed(2)}%`
+                           : `${startRate.toFixed(2)}%→${endRate.toFixed(2)}%`;
+    const hasChange = monthsInYear.some(r => r.rateChanged);
+    html += `<tr class="${hasChange ? 'rate-changed' : 'year-row'}">
+      <td>${y}年目</td>
+      <td>${rateDisplay}</td>
+      <td>${fmt(totalPayment)}円</td>
+      <td>${fmt(totalPrincipal)}円</td>
+      <td>${fmt(totalInterest)}円</td>
+      <td>${fmt(endBalance)}円</td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  document.getElementById('tableContainer').innerHTML = html;
+}
+</script>
+</body>
+</html>
